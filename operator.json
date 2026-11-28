@@ -1,7 +1,7 @@
 {
   "schema_version": "operator.v1",
   "name": "decoding",
-  "tool_version": "0.5.0",
+  "tool_version": "0.6.0",
   "contract_version": "1.0.0",
   "description": "Deterministic convergence engine for derived legacy-system archaeology claims",
   "repository": "https://github.com/cmdrvl/decoding",
