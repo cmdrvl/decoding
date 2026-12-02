@@ -656,6 +656,10 @@ Legacy systems encode knowledge in scattered, overlapping, sometimes contradicto
 
 `crucible` discovers evidence. `decoding` converges only the subset of that evidence that is a claim-resolution problem. Directly observed metadata goes to the catalog, not through decoding.
 
+### How does decoding relate to coverage and assess?
+
+`decoding` settles per-claim corroboration and shared-origin ancestry (whether two sources genuinely provide independent observations). [`coverage`](https://github.com/cmdrvl/coverage) sits alongside it to measure population completeness (`k/N`, `$obs/$declared`) and sample adequacy (`n`, `n_eff`, ancestry-adjusted `n_indep` over origin IDs), and [`assess`](https://github.com/cmdrvl/assess) routes on the resulting bands into `PROCEED`, `PROCEED_WITH_RISK`, `ESCALATE`, or `BLOCK`.
+
 ### Why not just use the strongest signal?
 
 Because "strongest" is often wrong. A code scan might show a dependency that was removed last month. A database scan might show a table that's technically alive but functionally dead. Conservative convergence with corroboration requirements catches these.
