@@ -18,6 +18,8 @@ decoding archaeology claims/*.jsonl --policy legacy.decode.v0.json
 
 </div>
 
+> **Try `decoding` offline in your browser:** Walk through the interactive 4-step demo and copy-ready Claude Artifact prompt at **[cmdrvl.com/tools/decoding/](https://cmdrvl.com/tools/decoding/)** (zero uploads, works offline) · Browse all 15 interactive CLI demos at **[cmdrvl.com/tools/](https://cmdrvl.com/tools/)**.
+
 ---
 
 A legacy estate has dozens of overlapping systems that each "know" something about the same report, feed, or mapping — but they disagree. One scan says a feed is alive, another says it's stale, a third doesn't mention it. One source says a report depends on three tables, another says two. These aren't parsing errors — they're genuinely conflicting claims from different vantage points.
@@ -544,8 +546,8 @@ By design, `dead` should never auto-win from absence alone. If a subject is mark
 | Tool | Role | Relationship |
 |------|------|-------------|
 | **crucible** | Discovers evidence from legacy surfaces | Upstream — emits `claim.v0` that decoding consumes |
-| **canon** | Resolves entity identifiers | Complementary — canon resolves *names*, decoding resolves *propositions* |
-| **shape** / **rvl** | Structural comparison and change explanation | Different domain — CSV reconciliation vs legacy archaeology |
+| **[canon](https://cmdrvl.com/tools/canon/)** ([GitHub](https://github.com/cmdrvl/canon)) | Resolves entity identifiers | Complementary — canon resolves *names*, decoding resolves *propositions* |
+| **[shape](https://cmdrvl.com/tools/shape/)** / **[rvl](https://cmdrvl.com/tools/rvl/)** | Structural comparison and change explanation | Different domain — CSV reconciliation vs legacy archaeology |
 | **metadata catalog** | Stores directly observed facts | Parallel — direct observations bypass decoding entirely |
 
 ---
@@ -714,6 +716,19 @@ cargo test
 ## License
 
 MIT
+
+---
+
+## Part of the CMD+RVL Open-Source Suite
+
+- **Interactive offline demo & Claude Artifact prompt: [cmdrvl.com/tools/decoding/](https://cmdrvl.com/tools/decoding/)**
+- **`canon`** ([demo](https://cmdrvl.com/tools/canon/) · [GitHub](https://github.com/cmdrvl/canon)) — resolve messy identifiers and entities against versioned local registries
+- **`assess`** ([demo](https://cmdrvl.com/tools/assess/) · [GitHub](https://github.com/cmdrvl/assess)) — classify an evidence bundle into `PROCEED`, `PROCEED_WITH_RISK`, `ESCALATE`, or `BLOCK`
+- **`benchmark`** ([demo](https://cmdrvl.com/tools/benchmark/) · [GitHub](https://github.com/cmdrvl/benchmark)) — score candidate extractions against gold assertions (`wrong_value` vs `missing`)
+- **`verify`** ([demo](https://cmdrvl.com/tools/verify/) · [GitHub](https://github.com/cmdrvl/verify)) — evaluate declared constraints and ground quotes against pinned sources
+- **`pack`** ([demo](https://cmdrvl.com/tools/pack/) · [GitHub](https://github.com/cmdrvl/pack)) — seal locks, reports, and profiles into an offline-verifiable evidence pack
+
+Browse all 15 interactive CLI demos at **[cmdrvl.com/tools/](https://cmdrvl.com/tools/)**, embed browser verification with **[`@cmdrvl/web`](https://github.com/cmdrvl/web)**, or inspect the full open-source suite at **[github.com/cmdrvl](https://github.com/cmdrvl)**.
 
 ---
 
