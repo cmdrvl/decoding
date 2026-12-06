@@ -60,6 +60,24 @@ fn run(claims: &[Value]) -> (i32, String, String, String) {
         ])
         .output()
         .unwrap();
+    let portable = decoding::decoding_converge_bytes(
+        &fs::read(dir.path().join("claims.jsonl")).unwrap(),
+        &fs::read(dir.path().join("policy.json")).unwrap(),
+    );
+    match portable {
+        Ok(report) => {
+            let mut report_bytes = serde_json::to_vec(&report).unwrap();
+            report_bytes.push(b'\n');
+            assert_eq!(
+                report_bytes,
+                fs::read(dir.path().join("convergence.json")).unwrap()
+            );
+        }
+        Err(refusal) => {
+            assert_eq!(output.status.code(), Some(2));
+            assert_eq!(refusal.code, "E_CLAIM_INVALID");
+        }
+    }
     (
         output.status.code().unwrap(),
         fs::read_to_string(dir.path().join("canon.jsonl")).unwrap_or_default(),

@@ -4,13 +4,12 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use crate::bucket::BucketStore;
 use crate::contracts::claim::{Claim, parse_claim};
 use crate::contracts::policy::load_policy;
 use crate::doctor;
 use crate::render::{RedactionMode, Redactor, write_canon_entry, write_escalation_with_redactor};
 use crate::report::generate_report;
-use crate::resolve::{Decision, resolve_bucket};
+use crate::resolve::Decision;
 
 /// Deterministic convergence engine for legacy-system archaeology.
 #[derive(Parser, Debug, Default)]
@@ -264,16 +263,7 @@ fn execute_archaeology(args: &ArchaeologyArgs) -> Result<ExecutionSummary, CliFa
     let redaction_mode = redaction_mode(args.explicit)?;
     let claims = load_claims(&args.claims)?;
 
-    let mut store = BucketStore::default();
-    for claim in claims {
-        store.insert(claim);
-    }
-
-    let decisions = store
-        .buckets
-        .values()
-        .map(|bucket| resolve_bucket(bucket, &policy))
-        .collect::<Vec<_>>();
+    let decisions = crate::resolve_claims(claims, &policy);
 
     let canon_entry_count = decisions
         .iter()

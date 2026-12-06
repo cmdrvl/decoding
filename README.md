@@ -349,7 +349,9 @@ Use `SHA256SUMS` to verify archive checksums. Releases also attach `SHA256SUMS.s
 
 ### Homebrew
 
-`decoding` is not published to `cmdrvl/tap` yet. The macOS and Linux release archives are named and checksummed so a future formula can select the correct target-specific asset.
+```bash
+brew install cmdrvl/tap/decoding
+```
 
 ### From Source
 
@@ -402,6 +404,16 @@ Current artifact routing is explicit:
 - `convergence.v0` is written only when `--convergence <FILE>` is supplied.
 - The current inventory has no legacy decoding-managed paths to copy or
   deprecate.
+
+### In-memory convergence
+
+The Rust library builds for `wasm32-unknown-unknown` with
+`default-features = false`. Call
+`decoding::decoding_converge_bytes(claims_jsonl, policy_json)` with the claim
+and policy bytes. It returns the same typed `convergence.v0` report as the CLI,
+including source-ancestry deduplication. Serialize the result with
+`serde_json`. Invalid claims or policies return a typed refusal. The
+function uses only its supplied bytes.
 
 ### Doctor Mode
 
@@ -619,14 +631,13 @@ Current baseline:
 
 - All Phase 1 modules implemented (contracts, bucketing, comparators, resolver, outputs)
 - CI quality-gate workflow
-- Homebrew-ready per-target release workflow
+- Per-target GitHub release archives and Homebrew formula
 - CLI smoke tests
 - 75+ tests with snapshot locking
 
 Near-term:
 
 - Run against first real Hyperion archaeology slice
-- Homebrew tap formula
 
 Deferred by design:
 

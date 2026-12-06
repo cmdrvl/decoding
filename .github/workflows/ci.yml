@@ -19,6 +19,16 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  wasm:
+    name: WASM library
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - run: cargo check --locked --lib --target wasm32-unknown-unknown --no-default-features
+
   fmt:
     name: cargo fmt --check
     runs-on: ubuntu-latest

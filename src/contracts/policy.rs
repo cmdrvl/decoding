@@ -1,7 +1,7 @@
 //! `legacy.decode.v0` policy loader and validator.
 
-use std::fs;
-use std::path::Path;
+#[cfg(any(feature = "cli", test))]
+use std::{fs, path::Path};
 
 use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
@@ -205,6 +205,7 @@ fn is_clean_power_of_1000(factor: &ExactDecimal) -> bool {
 }
 
 /// Load and validate a policy file. Refuses on unknown keys.
+#[cfg(any(feature = "cli", test))]
 pub fn load_policy(path: &Path) -> Result<Policy, PolicyRefusal> {
     let raw = fs::read_to_string(path).map_err(|error| {
         PolicyRefusal::new(format!(
@@ -213,13 +214,12 @@ pub fn load_policy(path: &Path) -> Result<Policy, PolicyRefusal> {
         ))
     })?;
 
-    serde_json::from_str::<Policy>(&raw)
-        .map_err(|error| {
-            PolicyRefusal::new(format!(
-                "failed to parse policy `{}`: {error}",
-                path.display()
-            ))
-        })?
+    parse_policy(raw.as_bytes())
+}
+
+pub(crate) fn parse_policy(raw: &[u8]) -> Result<Policy, PolicyRefusal> {
+    serde_json::from_slice::<Policy>(raw)
+        .map_err(|error| PolicyRefusal::new(format!("failed to parse policy: {error}")))?
         .validate()
 }
 

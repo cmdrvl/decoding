@@ -1,6 +1,6 @@
 [package]
 name = "decoding"
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 authors = ["CMD+RVL <engineering@cmdrvl.com>"]
 description = "Deterministic convergence engine for legacy-system archaeology"
@@ -13,16 +13,21 @@ categories = ["command-line-utilities"]
 [[bin]]
 name = "decoding"
 path = "src/main.rs"
+required-features = ["cli"]
+
+[features]
+default = ["cli"]
+cli = ["dep:clap", "dep:spine-rules"]
 
 [dependencies]
-clap = { version = "4", features = ["derive"] }
+clap = { version = "4", features = ["derive"], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["arbitrary_precision"] }
 bigdecimal = "=0.4.11"
 hmac = "=0.12.1"
 sha2 = "0.10"
 indexmap = { version = "2", features = ["serde"] }
-spine-rules = { git = "https://github.com/cmdrvl/spine-rules", rev = "f96638f7c65597d658182253350f1320002976e3", version = "=0.3.1" }
+spine-rules = { git = "https://github.com/cmdrvl/spine-rules", rev = "f96638f7c65597d658182253350f1320002976e3", version = "=0.3.1", optional = true }
 
 [dev-dependencies]
 tempfile = "3"
