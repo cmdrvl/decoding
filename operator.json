@@ -39,7 +39,7 @@
   "commands": [
     {
       "name": "archaeology",
-      "description": "Converge derived claim.v0 records; directly observed catalog metadata bypasses decoding",
+      "description": "Converge derived claim.v0 records, including exact counts and optional source.release_id labels for cross-release drift. Direct catalog observations bypass decoding.",
       "arguments": [
         {"name": "claims", "type": "file_path[]", "position": 0, "variadic": true, "required": true}
       ],

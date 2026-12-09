@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "canon_entry.v0",
-  "description": "One canonical JSONL stdout record. Parse JSON numbers as exact decimals. Status and refusals use stderr; escalation.v0 and convergence.v0 use explicit output paths.",
+  "description": "One canonical JSONL stdout record. Parse JSON numbers as exact decimals. Status and refusals use stderr. Companion escalation.v0 records may report cross_release_drift or mark mixed conflicts with has_cross_release_drift. Companion convergence.v0 totals may include buckets_with_cross_release_drift.",
   "type": "object",
   "additionalProperties": false,
   "required": ["event", "bucket_id", "subject", "property_type", "canonical_value", "policy_id", "convergence", "explain"],
@@ -10,7 +10,7 @@
     "bucket_id": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
     "subject": {"$ref": "#/$defs/subject"},
     "property_type": {"enum": ["exists", "schema", "constraint", "reads", "writes", "depends_on", "used_by", "schedule", "valid_values", "numeric_scalar", "semantic_label", "liveness", "authoritative_for"]},
-    "canonical_value": {},
+    "canonical_value": {"description": "Resolved value for the property type. Resolved numeric scalars use scale dollars for money and count for dimensionless counts."},
     "policy_id": {"type": "string"},
     "context": {
       "type": "object",

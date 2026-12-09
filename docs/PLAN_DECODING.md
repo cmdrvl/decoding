@@ -53,6 +53,22 @@ inputs retain the existing deterministic replay contract. Context and ancestry
 declarations still require source-backed producer validation; arithmetic correctness
 does not grant BDC financial acceptance.
 
+### Release-aware conflict reporting
+
+`source.release_id` is an optional nonblank string. Use a distinct claim ID
+for each release observation. Release IDs participate in conflict classification
+only. Context, subject, property, and edge target still determine which claims
+are compared, and source credit follows the existing ancestry rules.
+
+When incompatible claims from the same `(source.kind, source.scanner)` declare
+different release IDs, the escalation carries `has_cross_release_drift: true`.
+A bucket from one logical source uses the `cross_release_drift` reason and
+reports the number of distinct releases involved in incompatible pairs. A
+bucket with other logical sources keeps the `conflicted` reason. Neither form
+reports release IDs or raw values in the summary. The convergence report counts
+each affected bucket once in the optional `totals.buckets_with_cross_release_drift`
+breakdown of `totals.conflicted`.
+
 ### Exact numeric contract
 
 Numeric scalar amounts, absolute/relative tolerances, inference factors and inference
@@ -550,7 +566,8 @@ Frozen field contract:
 | `subject.kind` | enum | same frozen vocabulary as input |
 | `subject.id` | string | same normalized ID as input |
 | `property_type` | enum | same frozen vocabulary as input |
-| `reason` | enum | `conflicted`, `missing_corroboration`, `no_resolution_path` |
+| `reason` | enum | `conflicted`, `cross_release_drift`, `missing_corroboration`, `no_resolution_path` |
+| `has_cross_release_drift` | optional boolean | True when incompatible claims from one logical source carry distinct release IDs |
 | `claim_ids` | array | sorted claim IDs in the bucket |
 | `candidate_values` | array | normalized candidate values under review; each entry is either `{"kind":"scalar","value":...}` or a subject ref object |
 | `recommended_action` | enum | `review`, `scan_more`, `fix_scanner`, `fix_policy` |

@@ -1,4 +1,5 @@
 use decoding::contracts::claim::parse_claim;
+use decoding::contracts::convergence::ConvergenceReport;
 use serde_json::{Value, json};
 use std::{fs, process::Command};
 
@@ -28,6 +29,15 @@ fn liveness_claim(id: usize, source_kind: &str, origin: &str, value: &str) -> Va
 }
 
 fn run(claims: &[Value]) -> (i32, String, String, String) {
+    run_with_redaction(claims, None).0
+}
+
+type CliOutput = (i32, String, String, String);
+
+fn run_with_redaction(
+    claims: &[Value],
+    key: Option<&str>,
+) -> (CliOutput, Option<ConvergenceReport>) {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join("claims.jsonl"),
@@ -44,7 +54,12 @@ fn run(claims: &[Value]) -> (i32, String, String, String) {
         .to_string(),
     )
     .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_decoding"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_decoding"));
+    command.env_remove("DECODING_REDACTION_KEY");
+    if let Some(key) = key {
+        command.env("DECODING_REDACTION_KEY", key);
+    }
+    let output = command
         .current_dir(dir.path())
         .args([
             "archaeology",
@@ -64,9 +79,9 @@ fn run(claims: &[Value]) -> (i32, String, String, String) {
         &fs::read(dir.path().join("claims.jsonl")).unwrap(),
         &fs::read(dir.path().join("policy.json")).unwrap(),
     );
-    match portable {
+    match &portable {
         Ok(report) => {
-            let mut report_bytes = serde_json::to_vec(&report).unwrap();
+            let mut report_bytes = serde_json::to_vec(report).unwrap();
             report_bytes.push(b'\n');
             assert_eq!(
                 report_bytes,
@@ -79,10 +94,13 @@ fn run(claims: &[Value]) -> (i32, String, String, String) {
         }
     }
     (
-        output.status.code().unwrap(),
-        fs::read_to_string(dir.path().join("canon.jsonl")).unwrap_or_default(),
-        fs::read_to_string(dir.path().join("escalations.jsonl")).unwrap_or_default(),
-        String::from_utf8(output.stderr).unwrap(),
+        (
+            output.status.code().unwrap(),
+            fs::read_to_string(dir.path().join("canon.jsonl")).unwrap_or_default(),
+            fs::read_to_string(dir.path().join("escalations.jsonl")).unwrap_or_default(),
+            String::from_utf8(output.stderr).unwrap(),
+        ),
+        portable.ok(),
     )
 }
 
@@ -150,6 +168,100 @@ fn five_copies_of_one_source_do_not_earn_corroboration() {
     assert_eq!(value["reason"], "missing_corroboration");
     assert_eq!(value["claim_ids"].as_array().unwrap().len(), 5);
     assert_eq!(value["context"], claims[0]["context"]);
+}
+
+#[test]
+fn release_labels_distinguish_pure_and_mixed_drift_without_leaking_values() {
+    let mut earlier = claim(1, &["same-origin"]);
+    earlier["source"]["release_id"] = json!("release-private-feb");
+    let mut later = claim(2, &["same-origin"]);
+    later["source"]["release_id"] = json!("release-private-aug");
+    later["value"]["value"] = json!(987654321);
+    let mut other = claim(3, &["independent"]);
+    other["source"]["scanner"] = json!("second-scanner");
+
+    for (claims, reason) in [
+        (vec![earlier.clone(), later.clone()], "cross_release_drift"),
+        (vec![earlier.clone(), later.clone(), other], "conflicted"),
+    ] {
+        for (key, scope) in [
+            (None, "ordinal"),
+            (Some("local-test-key-at-least-16-bytes"), "key"),
+        ] {
+            let ((code, canonical, escalations, diagnostic), report) =
+                run_with_redaction(&claims, key);
+            assert_eq!(code, 1, "{diagnostic}");
+            assert!(canonical.is_empty());
+            let row: Value = serde_json::from_str(&escalations).unwrap();
+            assert_eq!(row["reason"], reason);
+            assert_eq!(row["has_cross_release_drift"], true);
+            assert_eq!(row["candidate_values"][0]["value"]["scope"], scope);
+            let report = report.unwrap();
+            assert_eq!(report.totals.buckets, 1);
+            assert_eq!(report.totals.conflicted, 1);
+            assert_eq!(report.totals.escalated, 1);
+            assert_eq!(report.totals.buckets_with_cross_release_drift, Some(1));
+            assert_eq!(report.top_escalations[0]["has_cross_release_drift"], true);
+            if reason == "cross_release_drift" {
+                assert_eq!(
+                    row["summary"],
+                    "incompatible values across 2 releases of one source"
+                );
+            }
+            let report_json = serde_json::to_string(&report).unwrap();
+            for stream in [&escalations, &report_json, &diagnostic] {
+                assert!(!stream.contains("987654321"));
+                assert!(!stream.contains("release-private-"));
+            }
+            let reversed: Vec<Value> = claims.iter().rev().cloned().collect();
+            let ((_, _, replay, _), report) = run_with_redaction(&reversed, key);
+            assert_eq!(replay, escalations);
+            assert_eq!(
+                serde_json::to_string(&report.unwrap()).unwrap(),
+                report_json
+            );
+        }
+    }
+
+    for label in [None, Some("release-private-feb")] {
+        if let Some(label) = label {
+            later["source"]["release_id"] = json!(label);
+        } else {
+            later["source"]
+                .as_object_mut()
+                .unwrap()
+                .remove("release_id");
+        }
+        let (_, _, escalations, _) = run(&[earlier.clone(), later.clone()]);
+        let row: Value = serde_json::from_str(&escalations).unwrap();
+        assert_eq!(row["reason"], "conflicted");
+        assert!(row.get("has_cross_release_drift").is_none());
+    }
+}
+
+#[test]
+fn agreeing_releases_preserve_ancestry_and_blank_release_ids_refuse() {
+    let mut earlier = claim(1, &["shared-origin"]);
+    earlier["source"]["release_id"] = json!("a");
+    let mut later = claim(2, &["shared-origin"]);
+    later["source"]["release_id"] = json!("b");
+    let (code, canonical, escalations, _) = run(&[earlier.clone(), later.clone()]);
+    assert_eq!(code, 1);
+    assert!(canonical.is_empty());
+    let row: Value = serde_json::from_str(&escalations).unwrap();
+    assert_eq!(row["reason"], "missing_corroboration");
+    assert_eq!(
+        row["summary"],
+        "need at least 2 corroborating sources, found 1"
+    );
+
+    for label in ["", " \t "] {
+        later["source"]["release_id"] = json!(label);
+        let (code, canonical, escalations, diagnostic) = run(&[earlier.clone(), later.clone()]);
+        assert_eq!(code, 2);
+        assert!(canonical.is_empty() && escalations.is_empty());
+        assert!(diagnostic.contains("source.release_id must be nonblank"));
+    }
 }
 
 #[test]

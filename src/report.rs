@@ -22,6 +22,7 @@ pub fn generate_report(policy_id: &str, decisions: &[Decision]) -> ConvergenceRe
         single_source: 0,
         conflicted: 0,
         escalated: 0,
+        buckets_with_cross_release_drift: None,
     };
     let mut by_property_type = BTreeMap::<String, (PropertyType, usize)>::new();
     let mut by_source_kind = BTreeMap::<String, (SourceKind, usize)>::new();
@@ -42,18 +43,26 @@ pub fn generate_report(policy_id: &str, decisions: &[Decision]) -> ConvergenceRe
                 increment_property_count(&mut by_property_type, decision.escalation.property_type);
                 increment_source_counts(&mut by_source_kind, &decision.source_kinds);
                 totals.escalated += 1;
-                if decision.escalation.reason == EscalationReason::Conflicted {
+                if matches!(
+                    decision.escalation.reason,
+                    EscalationReason::Conflicted | EscalationReason::CrossReleaseDrift
+                ) {
                     totals.conflicted += 1;
                 }
 
-                top_escalations.push(json!({
+                let mut entry = json!({
                     "bucket_id": decision.escalation.bucket_id,
                     "subject": decision.escalation.subject,
                     "property_type": decision.escalation.property_type,
                     "reason": decision.escalation.reason,
                     "recommended_action": decision.escalation.recommended_action,
                     "summary": decision.escalation.summary
-                }));
+                });
+                if decision.escalation.has_cross_release_drift == Some(true) {
+                    *totals.buckets_with_cross_release_drift.get_or_insert(0) += 1;
+                    entry["has_cross_release_drift"] = json!(true);
+                }
+                top_escalations.push(entry);
             }
         }
     }
@@ -323,7 +332,9 @@ mod tests {
         reason: EscalationReason,
     ) -> Escalation {
         let recommended_action = match reason {
-            EscalationReason::Conflicted => RecommendedAction::Review,
+            EscalationReason::Conflicted | EscalationReason::CrossReleaseDrift => {
+                RecommendedAction::Review
+            }
             EscalationReason::MissingCorroboration => RecommendedAction::ScanMore,
             EscalationReason::NoResolutionPath => RecommendedAction::FixPolicy,
         };
@@ -345,6 +356,7 @@ mod tests {
             candidate_values: Vec::new(),
             recommended_action,
             summary: format!("summary for {subject_id}"),
+            has_cross_release_drift: None,
         }
     }
 }

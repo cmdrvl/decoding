@@ -11,6 +11,7 @@ use crate::contracts::canon_entry::{
     CanonEntry, ConvergenceState, ConvergenceStateKind, Explanation, InferredScaleFactor,
     ResolutionKind, ScaleInferenceExplanation,
 };
+use crate::contracts::claim::ClaimSource;
 use crate::contracts::escalation::{
     CandidateValue, Escalation, EscalationReason, RecommendedAction, ScalarCandidateKind,
     ScalarCandidateValue,
@@ -66,15 +67,22 @@ pub fn resolve_bucket(bucket: &Bucket, policy: &Policy) -> Decision {
     let property_type = bucket.key.property_type();
     let groups = candidate_groups(bucket, property_type, policy);
 
-    if has_incompatible_claims(bucket, property_type, policy) {
+    if let Some((reason, drifting_release_count)) = bucket_conflict(bucket, property_type, policy) {
+        let summary = if reason == EscalationReason::CrossReleaseDrift {
+            format!("incompatible values across {drifting_release_count} releases of one source")
+        } else {
+            format!("{} incompatible candidate values remain", groups.len())
+        };
+        let mut escalation = build_escalation(
+            bucket,
+            reason,
+            build_candidate_values(property_type, &groups),
+            recommended_action_for_conflict(policy, property_type),
+            summary,
+        );
+        escalation.has_cross_release_drift = (drifting_release_count > 0).then_some(true);
         return Decision::Escalated(EscalatedDecision {
-            escalation: build_escalation(
-                bucket,
-                EscalationReason::Conflicted,
-                build_candidate_values(property_type, &groups),
-                recommended_action_for_conflict(policy, property_type),
-                format!("{} incompatible candidate values remain", groups.len()),
-            ),
+            escalation,
             source_kinds: source_kinds(bucket),
         });
     }
@@ -425,6 +433,7 @@ fn build_escalation(
         candidate_values,
         recommended_action,
         summary,
+        has_cross_release_drift: None,
     }
 }
 
@@ -694,7 +703,20 @@ fn candidate_value(property_type: PropertyType, value: &serde_json::Value) -> Ca
     }
 }
 
-fn has_incompatible_claims(bucket: &Bucket, property_type: PropertyType, policy: &Policy) -> bool {
+fn bucket_conflict(
+    bucket: &Bucket,
+    property_type: PropertyType,
+    policy: &Policy,
+) -> Option<(EscalationReason, usize)> {
+    let can_detect_drift = bucket
+        .claims
+        .iter()
+        .filter(|claim| claim.source.release_id.is_some())
+        .take(2)
+        .count()
+        == 2;
+    let mut incompatible = false;
+    let mut drifting_releases = BTreeSet::new();
     for (index, left) in bucket.claims.iter().enumerate() {
         for right in bucket.claims.iter().skip(index + 1) {
             let compatibility = if property_type == PropertyType::NumericScalar {
@@ -710,12 +732,39 @@ fn has_incompatible_claims(bucket: &Bucket, property_type: PropertyType, policy:
             };
 
             if compatibility == Compatibility::Incompatible {
-                return true;
+                if !can_detect_drift {
+                    return Some((EscalationReason::Conflicted, 0));
+                }
+                incompatible = true;
+                if same_logical_source(&left.source, &right.source)
+                    && let (Some(left_release), Some(right_release)) =
+                        (&left.source.release_id, &right.source.release_id)
+                    && left_release != right_release
+                {
+                    drifting_releases.extend([left_release, right_release]);
+                }
             }
         }
     }
 
-    false
+    if !incompatible {
+        return None;
+    }
+    let pure_drift = !drifting_releases.is_empty()
+        && bucket
+            .claims
+            .iter()
+            .all(|claim| same_logical_source(&claim.source, &bucket.claims[0].source));
+    let reason = if pure_drift {
+        EscalationReason::CrossReleaseDrift
+    } else {
+        EscalationReason::Conflicted
+    };
+    Some((reason, drifting_releases.len()))
+}
+
+fn same_logical_source(left: &ClaimSource, right: &ClaimSource) -> bool {
+    left.kind == right.kind && left.scanner == right.scanner
 }
 
 fn select_group_by_source_priority<'a>(

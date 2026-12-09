@@ -27,6 +27,8 @@ pub struct ConvergenceTotals {
     pub single_source: usize,
     pub conflicted: usize,
     pub escalated: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub buckets_with_cross_release_drift: Option<usize>,
 }
 
 #[cfg(test)]
@@ -49,6 +51,7 @@ mod tests {
                 single_source: 6,
                 conflicted: 5,
                 escalated: 5,
+                buckets_with_cross_release_drift: None,
             },
             by_property_type: IndexMap::new(),
             by_source_kind: IndexMap::new(),
@@ -91,6 +94,7 @@ mod tests {
                 single_source: 0,
                 conflicted: 1,
                 escalated: 1,
+                buckets_with_cross_release_drift: None,
             },
             by_property_type: IndexMap::from([
                 (PropertyType::SemanticLabel, 2),

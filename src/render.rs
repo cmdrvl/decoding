@@ -38,6 +38,8 @@ struct RedactedEscalation {
     candidate_values: Vec<RedactedCandidate>,
     recommended_action: crate::contracts::escalation::RecommendedAction,
     summary: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    has_cross_release_drift: Option<bool>,
 }
 
 /// The redaction mode for one emitted escalation output set.
@@ -184,6 +186,7 @@ pub fn write_escalation_with_redactor(
             candidate_values: redacted_candidates,
             recommended_action: escalation.recommended_action,
             summary: escalation.summary,
+            has_cross_release_drift: escalation.has_cross_release_drift,
         };
         serde_json::to_writer(&mut *writer, &rendered)?;
     } else {
@@ -304,6 +307,7 @@ mod tests {
             },
             property_type: PropertyType::SemanticLabel,
             reason: EscalationReason::Conflicted,
+            has_cross_release_drift: None,
             claim_ids: vec![
                 "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
                     .to_string(),
@@ -366,6 +370,7 @@ mod tests {
             },
             property_type: PropertyType::SemanticLabel,
             reason: EscalationReason::Conflicted,
+            has_cross_release_drift: None,
             claim_ids: Vec::new(),
             candidate_values: vec![CandidateValue::Scalar(ScalarCandidateValue {
                 kind: ScalarCandidateKind::Scalar,
@@ -399,6 +404,7 @@ mod tests {
             },
             property_type: PropertyType::DependsOn,
             reason: EscalationReason::Conflicted,
+            has_cross_release_drift: None,
             claim_ids: Vec::new(),
             candidate_values: vec![
                 CandidateValue::Scalar(ScalarCandidateValue {
@@ -511,6 +517,7 @@ mod tests {
             },
             property_type: PropertyType::SemanticLabel,
             reason: EscalationReason::Conflicted,
+            has_cross_release_drift: None,
             claim_ids: Vec::new(),
             candidate_values: values
                 .iter()

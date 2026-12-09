@@ -47,6 +47,8 @@ pub struct ClaimSource {
     pub scanner: String,
     pub artifact_id: String,
     pub locator: SourceLocator,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +111,14 @@ impl Claim {
         }
 
         validate_claim_id(&self.claim_id)?;
+        if self
+            .source
+            .release_id
+            .as_ref()
+            .is_some_and(|id| id.trim().is_empty())
+        {
+            return Err(ClaimRefusal::new("source.release_id must be nonblank"));
+        }
         match (&self.context, &self.ancestry) {
             (Some(context), Some(ancestry)) => {
                 if context.is_empty()

@@ -19,6 +19,8 @@ pub struct Escalation {
     pub candidate_values: Vec<CandidateValue>,
     pub recommended_action: RecommendedAction,
     pub summary: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub has_cross_release_drift: Option<bool>,
 }
 
 /// Candidate values under escalation review.
@@ -49,6 +51,7 @@ pub enum ScalarCandidateKind {
 #[serde(rename_all = "snake_case")]
 pub enum EscalationReason {
     Conflicted,
+    CrossReleaseDrift,
     MissingCorroboration,
     NoResolutionPath,
 }
@@ -104,6 +107,7 @@ mod tests {
             ],
             recommended_action: RecommendedAction::Review,
             summary: "two incompatible semantic interpretations remain".to_string(),
+            has_cross_release_drift: None,
         };
 
         let rendered = serde_json::to_value(&escalation).unwrap();
