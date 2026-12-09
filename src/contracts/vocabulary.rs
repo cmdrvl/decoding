@@ -84,7 +84,7 @@ pub struct ValueRef {
     pub id: String,
 }
 
-/// A numeric scalar value with optional financial scale.
+/// A numeric scalar value with an optional monetary or dimensionless scale.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct NumericScalarValue {
@@ -116,6 +116,7 @@ impl NumericScalarValue {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NumericScale {
+    Count,
     Dollars,
     Thousands,
     Millions,
@@ -124,13 +125,14 @@ pub enum NumericScale {
 }
 
 impl NumericScale {
+    /// The factor for conversion to dollars.
     pub fn factor(self) -> Option<bigdecimal::BigDecimal> {
         match self {
             Self::Dollars => Some(1u32.into()),
             Self::Thousands => Some(1_000u32.into()),
             Self::Millions => Some(1_000_000u32.into()),
             Self::Billions => Some(1_000_000_000u32.into()),
-            Self::Unknown => None,
+            Self::Count | Self::Unknown => None,
         }
     }
 }
@@ -272,5 +274,14 @@ mod tests {
             serde_json::from_str(r#"{"kind":"numeric_scalar","value":29499.3}"#).unwrap();
         assert_eq!(omitted.scale, None);
         assert_eq!(omitted.normalized_amount(), None);
+    }
+
+    #[test]
+    fn count_scale_has_no_monetary_factor() {
+        let parsed: NumericScalarValue =
+            serde_json::from_str(r#"{"kind":"numeric_scalar","value":42,"scale":"count"}"#)
+                .unwrap();
+        assert_eq!(parsed.scale, Some(NumericScale::Count));
+        assert_eq!(parsed.normalized_amount(), None);
     }
 }

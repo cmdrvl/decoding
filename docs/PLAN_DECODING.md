@@ -383,12 +383,14 @@ Frozen financial claim additions:
 - `subject.kind`: `fund` and `holding_line` are accepted for financial-value
   adjudication.
 - `numeric_scalar` values use
-  `{"kind":"numeric_scalar","value":<number>,"scale":"dollars|thousands|millions|billions|unknown"}`.
+  `{"kind":"numeric_scalar","value":<number>,"scale":"count|dollars|thousands|millions|billions|unknown"}`.
   `scale` may be omitted when the claimant does not know the document unit.
   Compatibility and canonical output compare the value after scale
   normalization to dollars when scale is explicit. Unknown-scale claims do not
   resolve by assumption; they only converge when policy-gated scale inference
-  finds a unique clean power-of-1000 factor against explicitly scaled evidence.
+  finds a unique clean power-of-1000 factor against explicitly scaled monetary evidence.
+  Counts compare only against other declared counts, using the configured numeric
+  tolerance. Canonical counts keep `scale: "count"` and never enter scale inference.
 
 ### Value compatibility rules
 

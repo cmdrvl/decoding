@@ -16,7 +16,9 @@ use crate::contracts::escalation::{
     ScalarCandidateValue,
 };
 use crate::contracts::policy::Policy;
-use crate::contracts::vocabulary::{NumericScalarValue, PropertyType, SourceKind, ValueRef};
+use crate::contracts::vocabulary::{
+    NumericScalarValue, NumericScale, PropertyType, SourceKind, ValueRef,
+};
 use crate::normalize::{canonical_json, normalize_string, sorted_set};
 use crate::numeric::ExactDecimal;
 use bigdecimal::BigDecimal;
@@ -523,9 +525,11 @@ fn numeric_candidate_groups(bucket: &Bucket, policy: &Policy) -> Vec<CandidateGr
     let source_priority = policy.source_priority_for(PropertyType::NumericScalar);
 
     for claim in &bucket.claims {
-        let canonical_value = numeric_scalar_output_value(&claim.value);
-        let display_value = numeric_scalar_display_output_value(&claim.value)
-            .unwrap_or_else(|| canonicalize_json_value(&claim.value));
+        let canonical_value = numeric_scalar_output_value(&claim.value, false);
+        let display_value = canonical_value.clone().unwrap_or_else(|| {
+            numeric_scalar_output_value(&claim.value, true)
+                .unwrap_or_else(|| canonicalize_json_value(&claim.value))
+        });
         let can_resolve_claim = canonical_value.is_some();
         let canonical_value = canonical_value.unwrap_or_else(|| display_value.clone());
         let canonical_key = canonical_json(&canonical_value);
@@ -819,7 +823,7 @@ fn canonical_output_value(
             .ok()
             .and_then(|value_ref| serde_json::to_value(value_ref).ok()),
         PropertyType::ValidValues => parse_string_set(value).map(|values| json!(values)),
-        PropertyType::NumericScalar => numeric_scalar_output_value(value),
+        PropertyType::NumericScalar => numeric_scalar_output_value(value, false),
         PropertyType::SemanticLabel | PropertyType::Liveness => {
             parse_scalar_string(value).map(|scalar| json!(normalize_string(&scalar)))
         }
@@ -843,7 +847,7 @@ fn display_output_value(
             .ok()
             .and_then(|value_ref| serde_json::to_value(value_ref).ok()),
         PropertyType::ValidValues => parse_string_set(value).map(|values| json!(values)),
-        PropertyType::NumericScalar => numeric_scalar_output_value(value),
+        PropertyType::NumericScalar => numeric_scalar_output_value(value, false),
         PropertyType::SemanticLabel => parse_scalar_string(value)
             .map(|scalar| serde_json::Value::String(scalar.trim().to_string())),
         PropertyType::Liveness => {
@@ -877,46 +881,30 @@ fn parse_string_set(value: &serde_json::Value) -> Option<Vec<String>> {
     Some(sorted_set(&string_set.values))
 }
 
-fn numeric_scalar_output_value(value: &serde_json::Value) -> Option<serde_json::Value> {
+fn numeric_scalar_output_value(value: &Value, allow_unknown: bool) -> Option<Value> {
     let numeric: NumericScalarValue = serde_json::from_value(value.clone()).ok()?;
     if !numeric.is_valid_kind() {
         return None;
     }
 
-    numeric_output_value_from_amount(numeric.normalized_amount()?)
-}
-
-fn numeric_scalar_display_output_value(value: &serde_json::Value) -> Option<serde_json::Value> {
-    let numeric: NumericScalarValue = serde_json::from_value(value.clone()).ok()?;
-    if !numeric.is_valid_kind() {
-        return None;
+    if numeric.scale == Some(NumericScale::Count) {
+        return numeric_output_value_from_amount(numeric.value.0, "count");
     }
-
     match numeric.normalized_amount() {
-        Some(amount) => numeric_output_value_from_amount(amount),
-        None => {
-            let amount = serde_json::to_value(&numeric.value).ok()?;
-            let mut output = serde_json::Map::new();
-            output.insert(
-                "kind".to_string(),
-                Value::String("numeric_scalar".to_string()),
-            );
-            output.insert("scale".to_string(), Value::String("unknown".to_string()));
-            output.insert("value".to_string(), amount);
-
-            Some(Value::Object(output))
-        }
+        Some(amount) => numeric_output_value_from_amount(amount, "dollars"),
+        None if allow_unknown => numeric_output_value_from_amount(numeric.value.0, "unknown"),
+        None => None,
     }
 }
 
-fn numeric_output_value_from_amount(amount: BigDecimal) -> Option<serde_json::Value> {
+fn numeric_output_value_from_amount(amount: BigDecimal, scale: &str) -> Option<serde_json::Value> {
     let amount = serde_json::to_value(ExactDecimal(amount)).ok()?;
     let mut output = serde_json::Map::new();
     output.insert(
         "kind".to_string(),
         Value::String("numeric_scalar".to_string()),
     );
-    output.insert("scale".to_string(), Value::String("dollars".to_string()));
+    output.insert("scale".to_string(), Value::String(scale.to_string()));
     output.insert("value".to_string(), amount);
 
     Some(Value::Object(output))

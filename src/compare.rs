@@ -1,7 +1,7 @@
 //! Property-aware comparator registry and liveness fold logic.
 
 use crate::contracts::policy::{NumericScaleInference, NumericTolerance};
-use crate::contracts::vocabulary::{NumericScalarValue, PropertyType, ValueRef};
+use crate::contracts::vocabulary::{NumericScalarValue, NumericScale, PropertyType, ValueRef};
 use crate::normalize::{canonical_json, normalize_string, sorted_set};
 use crate::numeric::ExactDecimal;
 use bigdecimal::BigDecimal;
@@ -163,6 +163,7 @@ fn parse_numeric_value(value: &serde_json::Value) -> Option<ParsedNumericValue> 
 
     Some(ParsedNumericValue {
         normalized_amount: numeric.normalized_amount(),
+        is_count: numeric.scale == Some(NumericScale::Count),
         raw_value: numeric.value.0,
     })
 }
@@ -173,6 +174,12 @@ fn numeric_values_compatible(
     tolerance: Option<&NumericTolerance>,
     scale_inference: Option<&NumericScaleInference>,
 ) -> bool {
+    if left.is_count || right.is_count {
+        return left.is_count
+            && right.is_count
+            && numeric_amounts_compatible(&left.raw_value, &right.raw_value, tolerance);
+    }
+
     match (left.normalized_amount, right.normalized_amount) {
         (Some(left), Some(right)) => numeric_amounts_compatible(&left, &right, tolerance),
         (Some(left), None) => {
@@ -316,6 +323,7 @@ enum LivenessState {
 struct ParsedNumericValue {
     raw_value: BigDecimal,
     normalized_amount: Option<BigDecimal>,
+    is_count: bool,
 }
 
 #[cfg(test)]
@@ -502,6 +510,58 @@ mod tests {
             ),
             Compatibility::Incompatible
         );
+    }
+
+    #[test]
+    fn count_compatibility_uses_exact_tolerance_without_monetary_inference() {
+        let tolerance = NumericTolerance {
+            absolute: Some(1u32.into()),
+            relative_percent: None,
+        };
+        let inference = NumericScaleInference {
+            factors: vec![1_000u32.into()],
+            max_relative_after: "0.01".parse().unwrap(),
+        };
+        let count = json!({"kind":"numeric_scalar","value":1000,"scale":"count"});
+        for (other, expected) in [
+            (
+                json!({"kind":"numeric_scalar","value":1001,"scale":"count"}),
+                Compatibility::Compatible,
+            ),
+            (
+                json!({"kind":"numeric_scalar","value":1002,"scale":"count"}),
+                Compatibility::Incompatible,
+            ),
+            (
+                json!({"kind":"numeric_scalar","value":1000,"scale":"dollars"}),
+                Compatibility::Incompatible,
+            ),
+            (
+                json!({"kind":"numeric_scalar","value":1,"scale":"thousands"}),
+                Compatibility::Incompatible,
+            ),
+            (
+                json!({"kind":"numeric_scalar","value":1,"scale":"unknown"}),
+                Compatibility::Incompatible,
+            ),
+            (
+                json!({"kind":"numeric_scalar","value":1000}),
+                Compatibility::Incompatible,
+            ),
+        ] {
+            for (left, right) in [(&count, &other), (&other, &count)] {
+                assert_eq!(
+                    compare_with_numeric_policy(
+                        PropertyType::NumericScalar,
+                        left,
+                        right,
+                        Some(&tolerance),
+                        Some(&inference),
+                    ),
+                    expected,
+                );
+            }
+        }
     }
 
     #[test]

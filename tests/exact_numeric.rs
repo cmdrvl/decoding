@@ -74,6 +74,39 @@ fn canonical_output_preserves_all_decimal_digits() {
 }
 
 #[test]
+fn dimensionless_counts_converge_without_monetary_scale_inference() {
+    let inference = r#"{"factors":[1000],"max_relative_after":0.01}"#;
+    let amount = "9007199254740993";
+    let (code, canonical, escalation, diagnostic) = run(
+        amount,
+        "count",
+        amount,
+        "count",
+        r#"{"absolute":0}"#,
+        inference,
+    );
+    assert_eq!(code, 0, "{diagnostic}");
+    assert!(escalation.is_empty());
+    let entry: Value = serde_json::from_str(&canonical).unwrap();
+    assert_eq!(
+        entry["canonical_value"]["value"].to_string(),
+        format!("{amount}.0")
+    );
+    assert_eq!(entry["canonical_value"]["scale"], "count");
+    assert_eq!(entry["explain"]["resolution_kind"], "corroborated");
+    assert!(entry["explain"].get("scale_inference").is_none());
+
+    for (other, scale) in [("10", "dollars"), ("10000", "dollars"), ("0.01", "unknown")] {
+        let (code, canonical, escalation, diagnostic) =
+            run("10", "count", other, scale, r#"{"absolute":0}"#, inference);
+        assert_eq!(code, 1, "{scale}: {diagnostic}");
+        assert!(canonical.is_empty());
+        let conflict: Value = serde_json::from_str(&escalation).unwrap();
+        assert_eq!(conflict["reason"], "conflicted");
+    }
+}
+
+#[test]
 fn scale_normalization_is_exact_including_negative_holdings() {
     for (left, right) in [
         ("0.1", "100000"),
